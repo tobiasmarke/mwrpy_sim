@@ -2,7 +2,6 @@ import numpy as np
 import xarray as xr
 from openMWR.cloud import CloudColumn, CloudModelConfig
 from openMWR.parallel import run_pool
-from openMWR.run_RT import _get_cloud_top_base
 from pyrtlib.weighting_functions import WeightingFunctions
 from torchMWRT import AtmProfile, RTModel
 
@@ -23,7 +22,7 @@ def rad_trans_day(
         if "gen" in params and (params["gen"] == "lhumpro")
         else np.array(params["frequency"])
     )
-    tb, tb_pro, tb_clr, tb_tmp = (
+    tb, tb_clr, tb_tmp = (
         np.ones(
             (
                 len(input_dat["time"][:]),
@@ -33,62 +32,67 @@ def rad_trans_day(
             np.float32,
         )
         * FillValue
-        for _ in range(4)
-    )
-    irt, irt_pro, irt_clr = (
-        np.ones((len(input_dat["time"][:]), len(params["wavelength"])), np.float32)
-        * FillValue
         for _ in range(3)
     )
-    lwp, lwp_pro = (
-        np.ones(len(input_dat["time"][:]), np.float32) * FillValue for _ in range(2)
+    irt, irt_clr = (
+        np.ones((len(input_dat["time"][:]), len(params["wavelength"])), np.float32)
+        * FillValue
+        for _ in range(2)
     )
-    base, base_pro, top, top_pro = (
-        np.ones((len(input_dat["time"][:]), 15), np.float32) * FillValue
-        for _ in range(4)
+    lwp = np.ones(len(input_dat["time"][:]), np.float32) * FillValue
+    base, top = (
+        np.zeros((len(input_dat["time"][:]), len(params["height"][:])), dtype=bool)
+        for _ in range(2)
     )
 
     # Cloud geometry [m] / cloud water content (LWC, LWP)
-    cloud_methods = (
-        ("prognostic", "detected", "clear")
-        if "lwc_in" in input_dat
-        else ("detected", "clear")
-    )
+    cloud_methods = ["prognostic"] if "lwc_in" in input_dat else ["detected"]
+    if config["calc_clear"]:
+        cloud_methods.append("clear")
     for method in cloud_methods:
         lwc_tmp, lwp_tmp, base_tmp, top_tmp, irt_tmp = (
-            np.zeros(input_dat["air_temperature"][:].shape, np.float32),
+            np.zeros((len(input_dat["time"][:]), len(params["height"][:])), np.float32),
             np.zeros(len(input_dat["time"][:]), np.float32),
-            np.ones((len(input_dat["time"][:]), 15), np.int32) * FillValue,
-            np.ones((len(input_dat["time"][:]), 15), np.int32) * FillValue,
+            np.zeros((len(input_dat["time"][:]), len(params["height"][:])), dtype=bool),
+            np.zeros((len(input_dat["time"][:]), len(params["height"][:])), dtype=bool),
             np.ones((len(input_dat["time"][:]), len(params["wavelength"])), np.float32)
             * FillValue,
         )
-        if method in ("prognostic", "detected"):
+        if method == "detected":
             for itx, _ in enumerate(input_dat["time"]):
                 cloud_column = CloudColumn(
                     input_dat["height"][:],
                     input_dat["air_pressure"][itx, :],
                     input_dat["air_temperature"][itx, :],
-                    input_dat["relative_humidity"][itx, :],
+                    input_dat["relative_humidity"][itx, :] * 1.05,
                     CloudModelConfig(
                         karstens=True,
                         rh_thres=config["rh_thres"],
                     ),
                 )
-                if method == "prognostic":
-                    lwc_tmp[itx, :] = input_dat["lwc_in"][itx, :]
-                    cloud_column.lwc = lwc_tmp[itx, :] * 1000.0
-                elif method == "detected":
-                    lwc_tmp[itx, :] = cloud_column.calculate_lwc() / 1000.0
+                lwc_tmp[itx, :] = cloud_column.calculate_lwc() / 1000.0
                 lwp_tmp[itx] = float(cloud_column.calculate_lwp() / 1000.0)
-                c_top, c_base = _get_cloud_top_base(lwc_tmp[itx, :])
-                if len(c_top) in np.arange(15) + 1:
-                    top_tmp[itx, 0 : len(c_top)], base_tmp[itx, 0 : len(c_base)] = (
-                        input_dat["height"][c_top],
-                        input_dat["height"][c_base],
-                    )
-                elif len(c_top) > 15:
-                    continue
+
+        elif method == "prognostic":
+            lwc_tmp = input_dat["lwc_in"][:, :]
+            dz = np.append(
+                np.diff(input_dat["height"][:]), np.diff(input_dat["height"][:])[-1]
+            )
+            lwp_tmp = np.sum(lwc_tmp * dz, axis=1)
+
+        if method in ("prognostic", "detected"):
+            lwc_int = interpolate_2d_nearest(
+                input_dat["time"],
+                input_dat["height"][:] - input_dat["height"][0],
+                np.ma.masked_invalid(lwc_tmp),
+                input_dat["time"],
+                params["height"][:],
+            )
+            cloud = lwc_int > 0
+            base_tmp[np.diff(cloud.astype(int), prepend=0) == 1] = True
+            i_top = np.where(np.diff(cloud.astype(int)) == -1)
+            i_top[1][:] += 1
+            top_tmp[i_top] = True
 
         if not config["ir_only"]:
             # MW radiative transport
@@ -130,23 +134,7 @@ def rad_trans_day(
             if irt_tmp.shape != irt.shape
             else irt_tmp
         )
-        if method == "prognostic":
-            (
-                lwp_pro,
-                tb_pro,
-                input_dat["lwc_pro"],
-                irt_pro,
-                base_pro,
-                top_pro,
-            ) = (
-                lwp_tmp,
-                tb_tmp,
-                lwc_tmp,
-                irt_tmp,
-                base_tmp,
-                top_tmp,
-            )
-        elif method == "detected":
+        if method in ("prognostic", "detected"):
             (
                 lwp,
                 tb,
@@ -169,18 +157,13 @@ def rad_trans_day(
     output = {
         "time": input_dat["time"],
         "tb": np.ma.masked_invalid(tb),
-        "tb_pro": np.ma.masked_invalid(tb_pro),
         "tb_clr": np.ma.masked_invalid(tb_clr),
         "irt": np.ma.masked_invalid(irt),
-        "irt_pro": np.ma.masked_invalid(irt_pro),
         "irt_clr": np.ma.masked_invalid(irt_clr),
         "lwp": np.ma.masked_invalid(lwp),
-        "lwp_pro": np.ma.masked_invalid(lwp_pro),
         "iwv": np.ma.masked_invalid(input_dat["iwv"]),
         "cbh": np.ma.masked_invalid(base),
-        "cbh_pro": np.ma.masked_invalid(base_pro),
         "cth": np.ma.masked_invalid(top),
-        "cth_pro": np.ma.masked_invalid(top_pro),
     }
     var_names = [
         "air_pressure",
@@ -188,7 +171,6 @@ def rad_trans_day(
         "absolute_humidity",
         "relative_humidity",
         "lwc",
-        "lwc_pro",
     ]
 
     for var in var_names:

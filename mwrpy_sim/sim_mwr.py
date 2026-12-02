@@ -103,7 +103,6 @@ def save_sim(sim: Sim, output_file: str, att: dict, source: str, params: dict) -
         "wavelength": len(sim.data["wavelength"].data),
         "height": len(sim.data["height"].data),
         "elevation_angle": len(sim.data["elevation_angle"].data),
-        "cloud_layer": 15,
     }
 
     with init_file(output_file, dims, sim.data, att) as rootgrp:
@@ -165,7 +164,6 @@ def _write_vars2nc(nc_file: netCDF4.Dataset, mwr_variables: dict) -> None:
         if obj.name in (
             "iwv",
             "lwp",
-            "lwp_pro",
             "k_index",
             "ko_index",
             "total_totals_index",
@@ -174,21 +172,20 @@ def _write_vars2nc(nc_file: netCDF4.Dataset, mwr_variables: dict) -> None:
             "cape",
         ):
             size = "time"
-        if obj.name in ("tb", "tb_pro", "tb_clr"):
+        if obj.name in ("tb", "tb_clr"):
             size = ("time", "frequency", "elevation_angle")
-        if obj.name in ("irt", "irt_pro", "irt_clr"):
+        if obj.name in ("irt", "irt_clr"):
             size = ("time", "wavelength")
         if obj.name in (
+            "cbh",
+            "cth",
             "air_temperature",
             "absolute_humidity",
             "air_pressure",
             "relative_humidity",
             "lwc",
-            "lwc_pro",
         ):
             size = ("time", "height")
-        if obj.name in ("cbh", "cbh_pro", "cth", "cth_pro"):
-            size = ("time", "cloud_layer")
         nc_variable = nc_file.createVariable(
             obj.name, obj.data_type, size, zlib=True, fill_value=fill_value
         )

@@ -135,7 +135,8 @@ params:
 global_specs:
   mw_model: R24
   clouds: True
-  rh_thres: 0.97
+  calc_clear: False # calculate clear sky TB
+  rh_thres: 0.97 # for cloud detection
   calc_ir: False
   ir_only: False
-  era5: cloudnet
+  era5: cloudnet # source of profiles [cloudnet, model, pressure]
