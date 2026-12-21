@@ -34,37 +34,34 @@ def plot_sim_data(
     :return:
     """
     fig, axes = _initialize_figure(3, 3, dpi)
-    methods, n_prof = ("detected", "prognostic"), None
-    for method in methods:
-        for ax, (var_name, meta) in zip(axes, ATTRIBUTES.items()):
-            color = "black" if method == "detected" else "red"
-            var_name = var_name if method == "detected" else var_name + "_pro"
-            if var_name not in sim_data.variables and meta.source in (
-                "profile",
-                "c_bnd",
-            ):
-                data = np.ma.ones((1, sim_data.dimensions["height"].size)) * np.nan
-            elif var_name not in sim_data.variables and meta.source == "1d":
-                data = np.ma.ones((1,)) * np.nan
-            else:
-                data = sim_data.variables[var_name][:].data
-                data = np.ma.masked_equal(data, -999.0)
-                data *= 1000.0 if "lwc" in var_name else 1.0
-                data *= 100.0 if "relative_humidity" in var_name else 1.0
-            n_prof = int(len(data)) if var_name == "iwv" and n_prof is None else n_prof
-            if meta.source == "c_bnd":
-                _plot_cloud_boundary(
-                    ax, data, sim_data.variables["height"][:].data, color, var_name
-                )
-            else:
-                if (data.ndim == 1 or "irt" in var_name) and var_name != "iwv_pro":
-                    _plot_histogram(ax, data, meta, color, var_name)
-                elif data.ndim == 2:
-                    _plot_profile(ax, data, sim_data.variables["height"][:].data, color)
-                    if "lwc" in var_name:
-                        _cloud_occurrence_percentage(ax, data, color)
+    n_prof = None
+    for ax, (var_name, meta) in zip(axes, ATTRIBUTES.items()):
+        if var_name not in sim_data.variables and meta.source in (
+            "profile",
+            "c_bnd",
+        ):
+            data = np.ma.ones((1, sim_data.dimensions["height"].size)) * np.nan
+        elif var_name not in sim_data.variables and meta.source == "1d":
+            data = np.ma.ones((1,)) * np.nan
+        else:
+            data = sim_data.variables[var_name][:].data
+            data = np.ma.masked_equal(data, -999.0)
+            data *= 1000.0 if var_name == "lwc" else 1
+            data *= 100.0 if "relative_humidity" in var_name else 1
+        n_prof = int(len(data)) if var_name == "iwv" and n_prof is None else n_prof
+        if meta.source == "c_bnd":
+            _plot_cloud_boundary(
+                ax, data, sim_data.variables["height"][:].data, var_name
+            )
+        else:
+            if data.ndim == 1 or var_name == "irt":
+                _plot_histogram(ax, data, meta, var_name)
+            elif data.ndim == 2:
+                _plot_profile(ax, data, sim_data.variables["height"][:].data)
+                if var_name == "lwc":
+                    _cloud_occurrence_percentage(ax, data)
 
-            _set_axis(ax, meta)
+        _set_axis(ax, meta)
 
     # Set the title for the figure
     _set_title(axes, source, site, date_d, start_d, stop_d, n_prof)
@@ -152,9 +149,7 @@ def _set_title(
         )
 
 
-def _plot_histogram(
-    ax, data: np.ndarray, meta: PlotMeta, color: str, var_name: str
-) -> None:
+def _plot_histogram(ax, data: np.ndarray, meta: PlotMeta, var_name: str) -> None:
     """Plots a histogram of the data."""
     assert meta.plot_range is not None, "Plot range must be defined in PlotMeta."
     ax.hist(
@@ -162,46 +157,46 @@ def _plot_histogram(
         bins=np.linspace(meta.plot_range[0], meta.plot_range[1], 25),
         density=True,
         alpha=0.6,
-        color=color,
+        color="black",
         linewidth=1.0,
         histtype="step",
         log=True,
     )
     ax.set_ylim([1e-3, 1e1])
     ax.yaxis.set_minor_locator(plt.NullLocator())
-    y_0 = 0.85 if color == "black" else 0.75
     ax.text(
         0.3,
-        y_0,
-        rf"$\overline{{{var_name.replace('_pro', '_{pro}')}}}$: {str(np.round(np.ma.mean(data), 2))} {meta.xlabel}",
+        0.85,
+        rf"$\overline{{{var_name}}}$: {str(np.round(np.ma.mean(data), 2))} {meta.xlabel}",
         transform=ax.transAxes,
         fontsize=12,
-        color=color,
+        color="black",
     )
 
 
-def _plot_profile(ax, data: np.ndarray, height: np.ndarray, color: str) -> None:
+def _plot_profile(ax, data: np.ndarray, height: np.ndarray) -> None:
     """Plots a mean profile and stdev of the data."""
     ax.fill_betweenx(
         height,
         np.ma.mean(data, axis=0) - np.ma.std(data, axis=0),
         np.ma.mean(data, axis=0) + np.ma.std(data, axis=0),
-        color=color,
+        color="black",
         alpha=0.3,
     )
     ax.plot(
         np.ma.mean(data, axis=0),
         height,
-        color=color,
+        color="black",
         linewidth=1.0,
     )
 
 
 def _plot_cloud_boundary(
-    ax, data: np.ma.MaskedArray, height: np.ndarray, color: str, var_name: str
+    ax, data: np.ma.MaskedArray, height: np.ndarray, var_name: str
 ) -> None:
     """Plots cloud boundary data."""
-    c_dat = data[(data[:, 0].mask == False) & (data[:, 0] > 0.0), 0]
+    i_bnd = np.where(data > 0)[1]
+    c_dat = height[i_bnd]
     counts, bins = np.histogram(
         c_dat,
         bins=height,
@@ -210,34 +205,31 @@ def _plot_cloud_boundary(
         counts / len(c_dat) * 100.0,
         height,
         orientation="horizontal",
-        color=color,
+        color="black",
         alpha=0.6,
     )
 
-    y_0 = 0.925 if color == "black" else 0.825
     ax.text(
         0.3,
-        y_0,
-        rf"$\overline{{{var_name.replace('_pro', '_{pro}')}}}$: {str(np.round(np.ma.mean(c_dat), 1))} m",
+        0.925,
+        rf"$\overline{{{var_name}}}$: {str(np.round(np.ma.mean(c_dat), 1))} m",
         transform=ax.transAxes,
         fontsize=12,
         verticalalignment="top",
-        color=color,
+        color="black",
     )
 
 
-def _cloud_occurrence_percentage(ax, data: np.ma.MaskedArray, color: str) -> None:
+def _cloud_occurrence_percentage(ax, data: np.ma.MaskedArray) -> None:
     """Calculates and displays the cloud occurrence percentage from liquid water profiles."""
     c_dat = data[np.any(data[:, :] > 0.0, axis=1), 0]
     prc = (len(c_dat) / len(data)) * 100.0 if len(data) > 0 else None
 
-    y_0 = 0.925 if color == "black" else 0.825
     ax.text(
         0.3,
-        y_0,
+        0.925,
         f"cloudy: {str(np.round(prc, 1))} %" if prc is not None else "cloudy: -- %",
         transform=ax.transAxes,
         fontsize=12,
         verticalalignment="top",
-        color=color,
     )

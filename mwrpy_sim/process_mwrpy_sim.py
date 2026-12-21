@@ -37,8 +37,8 @@ def main(args):
     file_name = _get_filename(args.source, start_date, stop_date, args.site)
     data_dir = "./mwrpy_sim/rad_trans/openMWR/"
     os.makedirs(data_dir, exist_ok=True)
-    if global_specs["calc_ir"]:
-        create_site(args.site, data_dir=data_dir, gen=params["gen"])
+    if global_specs["calc_ir"] and not os.path.isdir(f"{data_dir}sites/{args.site}"):
+        create_site(args.site, data_dir, **{"instrument_generation": params["gen"]})
     if args.command == "get_era5":
         era5_request(args.site, params, start_date, stop_date)
     elif args.command in ("process", "no-plot"):

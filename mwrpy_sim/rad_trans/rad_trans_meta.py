@@ -80,23 +80,12 @@ ATTRIBUTES_COM = {
         comment="0=horizon, 90=zenith",
         dimensions=("elevation_angle",),
     ),
-    "cloud_layer": MetaData(
-        long_name="Cloud layer for cloud boundaries.",
-        units="1",
-        dimensions=("cloud_layer",),
-    ),
 }
 
 
 ATTRIBUTES_SOURCE = {
     "tb": MetaData(
         long_name="Microwave brightness temperature simulated from ",
-        standard_name="brightness_temperature",
-        units="K",
-        dimensions=("time", "frequency", "elevation_angle"),
-    ),
-    "tb_pro": MetaData(
-        long_name="Microwave brightness temperature (prognostic) simulated from ",
         standard_name="brightness_temperature",
         units="K",
         dimensions=("time", "frequency", "elevation_angle"),
@@ -109,12 +98,6 @@ ATTRIBUTES_SOURCE = {
     ),
     "irt": MetaData(
         long_name="Infrared brightness temperature simulated from ",
-        standard_name="brightness_temperature",
-        units="K",
-        dimensions=("time", "wavelength", "elevation_angle"),
-    ),
-    "irt_pro": MetaData(
-        long_name="Infrared brightness temperature (prognostic) simulated from ",
         standard_name="brightness_temperature",
         units="K",
         dimensions=("time", "wavelength", "elevation_angle"),
@@ -154,20 +137,8 @@ ATTRIBUTES_SOURCE = {
         units="kg m-3",
         dimensions=("time", "height"),
     ),
-    "lwc_pro": MetaData(
-        long_name="Liquid water content profile (prognostic) interpolated from ",
-        standard_name="mass_concentration_of_liquid_water_in_air",
-        units="kg m-3",
-        dimensions=("time", "height"),
-    ),
     "lwp": MetaData(
         long_name="Column-integrated liquid water path derived from ",
-        standard_name="atmosphere_cloud_liquid_water_content",
-        units="kg m-2",
-        dimensions=("time",),
-    ),
-    "lwp_pro": MetaData(
-        long_name="Column-integrated liquid water path (prognostic) derived from ",
         standard_name="atmosphere_cloud_liquid_water_content",
         units="kg m-2",
         dimensions=("time",),
@@ -179,28 +150,16 @@ ATTRIBUTES_SOURCE = {
         dimensions=("time",),
     ),
     "cbh": MetaData(
-        long_name="Cloud base heights above mean sea level derived from ",
+        long_name="Cloud base height indices derived from ",
         standard_name="cloud_base_height_above_mean_sea_level",
-        units="m",
-        dimensions=("time", "cloud_layer"),
-    ),
-    "cbh_pro": MetaData(
-        long_name="Cloud base heights above mean sea level (prognostic) derived from ",
-        standard_name="cloud_base_height_above_mean_sea_level",
-        units="m",
-        dimensions=("time", "cloud_layer"),
+        units="1",
+        dimensions=("time", "height"),
     ),
     "cth": MetaData(
-        long_name="Cloud top heights above mean sea level derived from ",
+        long_name="Cloud top height indices derived from ",
         standard_name="cloud_top_height_above_mean_sea_level",
-        units="m",
-        dimensions=("time", "cloud_layer"),
-    ),
-    "cth_pro": MetaData(
-        long_name="Cloud top heights above mean sea level (prognostic) derived from ",
-        standard_name="cloud_top_height_above_mean_sea_level",
-        units="m",
-        dimensions=("time", "cloud_layer"),
+        units="1",
+        dimensions=("time", "height"),
     ),
     "weighting_function": MetaData(
         long_name="Weighting function derived from ",
