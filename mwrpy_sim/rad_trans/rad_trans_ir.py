@@ -21,7 +21,11 @@ def run_rad_trans_ir(ds_date: xr.Dataset, params: dict) -> xr.DataArray:
     p_hPa = ds_date.p.values
     lwc_gpm3 = ds_date.lwc.values
 
-    effective_droplet_radius_mum = _effective_droplet_radius_mum(lwc_gpm3)
+    effective_droplet_radius_mum = _effective_droplet_radius_mum(
+        lwc_gpm3,
+        droplet_number_density=2e8,
+        min_effective_radius=2.5,
+    )
 
     TB_IR = calculate_IR_band_TB(
         z_km, T_K, rh_100, p_hPa, lwc_gpm3, effective_droplet_radius_mum, params

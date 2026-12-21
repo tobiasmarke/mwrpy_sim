@@ -76,64 +76,65 @@ def rad_trans(
             cloud = lwc_int > 0
             base_tmp[np.diff(cloud.astype(int), prepend=0) == 1] = True
             i_top = np.where(np.diff(cloud.astype(int)) == -1)
-            i_top[1][:] += 1
+            i_top[0][:] += 1
             top_tmp[i_top] = True
 
         # Avoid extra "clear" RT calculation for cases without liquid water
         if method == "clear" and lwp == 0.0:
             tb_clr, irt_clr = np.copy(tb), np.copy(irt)
+            continue
+
+        if not config["ir_only"]:
+            # MW radiative transport
+            atm_profile = AtmProfile(
+                temperature=input_dat["air_temperature"][:],
+                height=input_dat["height"][:],
+                pressure=input_dat["air_pressure"][:] / 100.0,
+                rh=input_dat["relative_humidity"][:],
+                lwc=lwc_tmp * 1000.0,
+            )
+            rtmodel = RTModel(
+                freqs=freqs,
+                angles=np.array(params["elevation_angle"]),
+                absmdl=config["mw_model"],
+            )
+            ds = rtmodel.execute(atm_profile, return_ds=True)
+            tb_tmp = ds["tbtotal"].values
+
+        if config["calc_ir"] or config["ir_only"]:
+            ds = xr.Dataset(
+                data_vars=dict(
+                    T=(["height"], input_dat["air_temperature"]),
+                    p=(["height"], input_dat["air_pressure"] / 100.0),
+                    rh=(["height"], input_dat["relative_humidity"] * 100.0),
+                    lwc=(["height"], lwc_tmp * 1000.0),
+                ),
+                coords=dict(
+                    height=("height", input_dat["height"][:]),
+                ),
+            )
+            irt_tmp = run_rad_trans_ir(ds, params).to_numpy()
         else:
-            if not config["ir_only"]:
-                # MW radiative transport
-                atm_profile = AtmProfile(
-                    temperature=input_dat["air_temperature"][:],
-                    height=input_dat["height"][:],
-                    pressure=input_dat["air_pressure"][:] / 100.0,
-                    rh=input_dat["relative_humidity"][:],
-                    lwc=lwc_tmp * 1000.0,
-                )
-                rtmodel = RTModel(
-                    freqs=freqs,
-                    angles=np.array(params["elevation_angle"]),
-                    absmdl=config["mw_model"],
-                )
-                ds = rtmodel.execute(atm_profile, return_ds=True)
-                tb_tmp = ds["tbtotal"].values
+            irt_tmp = np.ones((len(params["wavelength"])), np.float32) * FillValue
 
-            if config["calc_ir"] or config["ir_only"]:
-                ds = xr.Dataset(
-                    data_vars=dict(
-                        T=(["height"], input_dat["air_temperature"]),
-                        p=(["height"], input_dat["air_pressure"] / 100.0),
-                        rh=(["height"], input_dat["relative_humidity"] * 100.0),
-                        lwc=(["height"], lwc_tmp * 1000.0),
-                    ),
-                    coords=dict(
-                        height=("height", input_dat["height"][:]),
-                    ),
-                )
-                irt_tmp = run_rad_trans_ir(ds, params).to_numpy()
-            else:
-                irt_tmp = np.ones((len(params["wavelength"])), np.float32) * FillValue
-
-            if method in ("prognostic", "detected"):
-                (
-                    lwp,
-                    tb,
-                    input_dat["lwc"],
-                    irt,
-                    base,
-                    top,
-                ) = (
-                    lwp_tmp,
-                    tb_tmp,
-                    lwc_tmp,
-                    irt_tmp,
-                    base_tmp,
-                    top_tmp,
-                )
-            else:
-                tb_clr, irt_clr = tb_tmp, irt_tmp
+        if method in ("prognostic", "detected"):
+            (
+                lwp,
+                tb,
+                input_dat["lwc"],
+                irt,
+                base,
+                top,
+            ) = (
+                lwp_tmp,
+                tb_tmp,
+                lwc_tmp,
+                irt_tmp,
+                base_tmp,
+                top_tmp,
+            )
+        else:
+            tb_clr, irt_clr = tb_tmp, irt_tmp
 
     # Make output dictionary and interpolate to final grid
     output = {

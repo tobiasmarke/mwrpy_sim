@@ -51,7 +51,7 @@ def rad_trans_day(
         cloud_methods.append("clear")
     for method in cloud_methods:
         lwc_tmp, lwp_tmp, base_tmp, top_tmp, irt_tmp = (
-            np.zeros((len(input_dat["time"][:]), len(params["height"][:])), np.float32),
+            np.zeros(input_dat["air_temperature"].shape, np.float32),
             np.zeros(len(input_dat["time"][:]), np.float32),
             np.zeros((len(input_dat["time"][:]), len(params["height"][:])), dtype=bool),
             np.zeros((len(input_dat["time"][:]), len(params["height"][:])), dtype=bool),
@@ -93,6 +93,10 @@ def rad_trans_day(
             i_top = np.where(np.diff(cloud.astype(int)) == -1)
             i_top[1][:] += 1
             top_tmp[i_top] = True
+
+        if method == "clear" and np.max(lwp) == 0.0:
+            tb_clr, irt_clr = tb_tmp, irt_tmp
+            continue
 
         if not config["ir_only"]:
             # MW radiative transport
