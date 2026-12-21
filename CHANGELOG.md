@@ -1,3 +1,8 @@
+## 1.0.4 – 2026-12-21
+
+- Fix lwc and irt calculations
+- Input dependent cloud method
+
 ## 1.0.3 – 2026-10-28
 
 - Plot cloud occurrence
