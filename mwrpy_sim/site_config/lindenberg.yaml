@@ -7,8 +7,8 @@ params:
   latitude: 52.208
 
   # path to input data and path for processed files
-  data_rs: /tmp/data/
-  data_era5: /tmp/data/
+  data_gruan:
+  data_era5:
   data_out:
   plot_pth:
 

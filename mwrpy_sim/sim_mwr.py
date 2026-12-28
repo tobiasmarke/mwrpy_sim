@@ -28,10 +28,10 @@ class SimArray:
 
     def __init__(
         self,
-        variable: netCDF4.Variable | np.ndarray | float | int,
+        variable: netCDF4.Variable | np.ndarray | float | int | str,
         name: str,
         units_from_user: str | None = None,
-        dimensions: str | None = None,
+        dimensions: str | tuple[str, ...] | None = None,
     ):
         self.variable = variable
         self.name = name
@@ -110,10 +110,16 @@ def save_sim(sim: Sim, output_file: str, att: dict, source: str, params: dict) -
         if not "era5" in source:
             rootgrp.delncattr("era5")
         for key, value in params.items():
-            if key in ("altitude", "latitude", "longitude"):
+            if key in ("site", "gen", "altitude", "latitude", "longitude"):
                 if isinstance(value, (int, float, bool)):
                     value = str(value)
                 setattr(rootgrp, key, value)
+        if "title" not in rootgrp.ncattrs():
+            setattr(
+                rootgrp,
+                "title",
+                f"Radiative transfer data for {params['gen']} at {params['site']}.",
+            )
 
 
 def init_file(

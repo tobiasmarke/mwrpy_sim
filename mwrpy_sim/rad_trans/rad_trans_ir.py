@@ -1,4 +1,5 @@
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import xarray as xr
 from openMWR.libRadtran import libRadtran
 from openMWR.paths import libRadtran_dir
 from openMWR.run_RT import _effective_droplet_radius_mum
+from openMWR.site import create_site
 
 from mwrpy_sim.utils import loadCoeffsJSON
 
@@ -39,6 +41,10 @@ def calculate_IR_band_TB(
     """Calculate IRT with spectral response function."""
     zeitstempel_ns = time.time_ns()
     data_dir = "./mwrpy_sim/rad_trans/openMWR/"
+    if not os.path.isdir(f"{data_dir}sites/{params['site']}"):
+        create_site(
+            params["site"], data_dir, **{"instrument_generation": params["gen"]}
+        )
     libRadtran_data_dir = Path(libRadtran_dir(data_dir)).resolve()
     os.makedirs(libRadtran_data_dir, exist_ok=True)
 
@@ -114,6 +120,8 @@ def calculate_IR_band_TB(
     for f in [radio_file, wc_file]:
         if f.exists():
             os.remove(f)
+
+    shutil.rmtree(data_dir, ignore_errors=True)
 
     return irt_tmp
 
