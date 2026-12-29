@@ -1,3 +1,12 @@
+## 1.0.5 – 2026-12-29
+
+- Update dependencies
+- Fix test
+- Implement and update test workflow and packaging
+- Add tests
+- Simplify processing (without site config)
+- Update README
+
 ## 1.0.4 – 2026-12-21
 
 - Fix lwc and irt calculations
