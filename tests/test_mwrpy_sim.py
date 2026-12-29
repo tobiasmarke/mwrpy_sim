@@ -6,6 +6,7 @@ import pytest
 import xarray as xr
 
 from mwrpy_sim import sim_mwr, utils
+from mwrpy_sim.cli import _parse_args
 from mwrpy_sim.data_tools.stability_indices import (
     ko_index,
     modify_prof_500m,
@@ -210,6 +211,25 @@ def test_stability_profile_helpers_average_lowest_levels_and_match_pressure():
     assert p_ind(950, pressure[0]) == 2
     assert p_ind(500, pressure[0]) is None
     assert ko_index(280.0, 250.0, 300.0, 290.0) == 10.0
+
+
+def test_cli_parses_site_source_command_and_single_date():
+    args = _parse_args(
+        [
+            "no-plot",
+            "--site",
+            "juelich",
+            "--source",
+            "standard_atmosphere",
+            "--date",
+            "2024-08-19",
+        ]
+    )
+
+    assert args.command == "no-plot"
+    assert args.site == "juelich"
+    assert args.source == "standard_atmosphere"
+    assert args.date == "2024-08-19"
 
 
 def test_get_data_path_prefers_explicit_data_input_and_reports_missing_path():
