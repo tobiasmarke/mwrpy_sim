@@ -10,31 +10,22 @@ from .plot_meta import ATTRIBUTES, PlotMeta
 
 
 def plot_sim_data(
-    sim_data: netCDF4.Dataset,
-    site: str,
-    source: str,
-    date_d: str | None,
-    start_d: str,
-    stop_d: str,
+    file_name: str,
     save_path: str,
     dpi: int = 120,
     show: bool = False,
 ):
     """Plots simulation data from a netCDF4 dataset.
 
-    :param sim_data: Dataset containing simulation data.
-    :param site: Name of site.
-    :param source: Name of the data source.
-    :param date_d: Date string for a single day (YYYY-MM-DD) or None.
-    :param start_d: Start date string (YYYY-MM-DD).
-    :param stop_d: Stop date string (YYYY-MM-DD).
-    :param save_path: Path to save the plot.
+    :param file_name: Path to the file containing simulation data.
+    :param save_path: Path to save the plot..
     :param dpi: Dots per inch for the plot resolution.
     :param show: If True, display the plot interactively.
     :return:
     """
     fig, axes = _initialize_figure(3, 3, dpi)
     n_prof = None
+    sim_data = netCDF4.Dataset(file_name)
     for ax, (var_name, meta) in zip(axes, ATTRIBUTES.items()):
         if var_name not in sim_data.variables and meta.source in (
             "profile",
@@ -63,12 +54,20 @@ def plot_sim_data(
 
         _set_axis(ax, meta)
 
+    start_d, stop_d = _get_time_boundaries(sim_data.variables["time"][:].data)
     # Set the title for the figure
-    _set_title(axes, source, site, date_d, start_d, stop_d, n_prof)
+    _set_title(axes, sim_data.source, sim_data.site, start_d, stop_d, n_prof)
 
     # Save the figure
-    _handle_saving(site, source, date_d, start_d, stop_d, save_path, show)
+    _handle_saving(sim_data.site, sim_data.source, start_d, stop_d, save_path, show)
     plt.close(fig)
+
+
+def _get_time_boundaries(time: np.ndarray) -> tuple[str, str]:
+    """Returns the start and stop date from the time variable."""
+    start_d = netCDF4.num2date(time[0], units="seconds since 2001-01-01 00:00:00")
+    stop_d = netCDF4.num2date(time[-1], units="seconds since 2001-01-01 00:00:00")
+    return str(start_d), str(stop_d)
 
 
 def _initialize_figure(ncols: int, nrows: int, dpi: int) -> tuple[Figure, list[Axes]]:
@@ -87,9 +86,8 @@ def _initialize_figure(ncols: int, nrows: int, dpi: int) -> tuple[Figure, list[A
 def _handle_saving(
     site: str,
     source: str,
-    date_d: str | None,
     start_d: str,
-    stop_d: str,
+    stop_d: str | None,
     save_path: str,
     show: bool,
 ) -> None:
@@ -98,8 +96,8 @@ def _handle_saving(
         filename = f"mwrpy_sim_{site}.png"
     else:
         filename = (
-            f"mwrpy_sim_{site}_{source}_{date_d}.png"
-            if date_d
+            f"mwrpy_sim_{site}_{source}_{start_d}.png"
+            if start_d == stop_d
             else f"mwrpy_sim_{site}_{source}_{start_d}_{stop_d}.png"
         )
     plt.savefig(
@@ -129,9 +127,8 @@ def _set_title(
     axes,
     source: str,
     site: str,
-    date_d: str | None,
     start_d: str,
-    stop_d: str,
+    stop_d: str | None,
     n_prof: int | None,
 ) -> None:
     """Set the title for the figure."""
@@ -143,8 +140,8 @@ def _set_title(
     else:
         axes[1].set_title(
             f"MWRpy sim data for {site} (source: {source})\nfrom {start_d} to {stop_d} (n={n_prof})"
-            if not date_d
-            else f"MWRpy simulation data for {site} ({source})\non {date_d} (n={n_prof})",
+            if start_d != stop_d
+            else f"MWRpy simulation data for {site} ({source})\non {start_d} (n={n_prof})",
             fontsize=16,
         )
 

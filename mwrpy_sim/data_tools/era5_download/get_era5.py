@@ -1,22 +1,20 @@
-import datetime
-
 import cdsapi
 import numpy as np
 
-from mwrpy_sim.utils import _get_filename, read_config
+from mwrpy_sim.utils import _get_filename, isodate2date, read_config
 
 
-def era5_request(
-    site: str, params: dict, start_date: datetime.date, stop_date: datetime.date
-):
+def era5_request(params: dict, start_d: str, stop_d: str):
     """Function to download ERA5 data from CDS API for specified site and dates.
 
     Args:
         site: Name of site
         params: config dictionary
-        start_date: first day of request
-        stop_date: last day of request
+        start_d: first day of request
+        stop_d: last day of request
     """
+    start_date = isodate2date(start_d)
+    stop_date = isodate2date(stop_d)
     lat_box = get_corner_coord(
         params["latitude"], params["lat_offset"], params["lat_res"]
     )
@@ -30,8 +28,12 @@ def era5_request(
 
     config = read_config(None, "global_specs")
     if config["era5"][:] == "model":
-        output_file_sfc = _get_filename("era5_input_sfc", start_date, stop_date, site)
-        output_file_pro = _get_filename("era5_input_pro", start_date, stop_date, site)
+        output_file_sfc = _get_filename(
+            "era5_input_sfc", start_date, stop_date, params["site"]
+        )
+        output_file_pro = _get_filename(
+            "era5_input_pro", start_date, stop_date, params["site"]
+        )
 
         c.retrieve(
             "reanalysis-era5-complete",
@@ -76,7 +78,9 @@ def era5_request(
             output_file_pro,
         )
     else:
-        output_file_pres = _get_filename("era5_input_pres", start_date, stop_date, site)
+        output_file_pres = _get_filename(
+            "era5_input_pres", start_date, stop_date, params["site"]
+        )
         dataset = "reanalysis-era5-pressure-levels"
         request = {
             "product_type": ["reanalysis"],

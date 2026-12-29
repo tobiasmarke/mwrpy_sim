@@ -25,14 +25,16 @@ MWRpy_sim requires Python 3.10 or newer.
 ## Configuration
 
 The folder `mwrpy_sim/site_config/` contains site-specific configuration files,
-defining the input and output data paths etc., and the file `config.yaml`, which
-defines the elevation angles, frequencies/wavelengths and height grid. In addition,
-the following global specifications can be set:
+defining the input (`data_<source>`) and output data paths etc., and the file
+`config.yaml`, which defines the elevation angles, frequencies/wavelengths and height
+grid. In addition, the following global specifications can be set:
 
 | global_specs | Options                         | Description                                         |
 |:-------------|:--------------------------------|:----------------------------------------------------|
 | `mw_model`   | e.g. `R22`, `R24`               | Model for absorption calculations.                  |
 | `clouds`     | `True`, `False`                 | Include (True) or skip (False) cloudy cases.        |
+| `calc_clear`     | `True`, `False`                 | Include (True) or skip (False) calculations with LWC = 0.        |
+| `rh_thres`     | e.g. `0.95`, `0.97`                 | Relative humidity threshold for cloud detection.    |
 | `calc_ir`    | `True`, `False`                 | Calculate IR brightness temperatures.               |
 | `ir_only`    | `True`, `False`                 | Only calculate IR (not MW) brightness temperatures. |
 | `era5`       | `pressure`, `model`, `cloudnet` | ERA5 data source.                                   |
@@ -41,8 +43,9 @@ the following global specifications can be set:
 
 MWRpy_sim can be run using the command line tool `mwrpy_sim/cli.py`:
 
-    usage: mwrpy_sim/cli.py [-h] -s SITE [-d YYYY-MM-DD] [--start YYYY-MM-DD]
-                           [--stop YYYY-MM-DD] [{radiosonde}]
+    usage: mwrpy_sim/cli.py [-h] -s SITE --source SOURCE
+                            [-d YYYY-MM-DD] [--start YYY-MM-DD] [--stop YYYY-MM-DD]
+                            [{process,plot,no-plot,get_era5}]
 
 Arguments:
 
@@ -62,6 +65,7 @@ Supported data sources are:
 | `gruan`               | GRUAN radiosonde data.         |
 | `vaisala`             | Vaisala radiosonde data.       |
 | `era5`                | ERA5 data from ECMWF.          |
+| `obs`                | Cloudnet categorization data.          |
 | `get_era5`            | Download ERA5 data from ECMWF. |
 | `standard_atmosphere` | US Standard Atmosphere 1976.   |
 
@@ -73,3 +77,26 @@ Commands:
 | `plot`     | Plot input data statistics.      |
 | `no-plot`  | Process data only (no plots).    |
 | `get_era5` | Download ERA5 data from ECMWF.   |
+
+Usage without site specific configuration file:
+
+```shell
+# Process data and save output file
+from mwrpy_sim.process_mwrpy_sim import process_input
+
+source = "era5"
+date = "2023-01-01"
+site_meta = {
+    "site": "juelich",
+    "gen": "G5",
+    "altitude": 108.,
+    "longitude": 6.407,
+    "latitude": 50.906,
+}
+output_file = process_input(source, site_meta, start_date)
+
+# Plot data
+from mwrpy_sim.plot.plotting import plot_sim_data
+save_path = "/test/plots/"
+plot_sim_data(output_file, save_path)
+```

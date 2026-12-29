@@ -1,11 +1,9 @@
 import datetime
 import logging
 import os
-import shutil
 
 import netCDF4 as nc
 import numpy as np
-from openMWR.site import create_site
 
 from mwrpy_sim import sim_mwr
 from mwrpy_sim.data_tools import prepare_input as prep
@@ -30,62 +28,41 @@ def main(args):
     logging.basicConfig(level="INFO")
     logging.info(f"Processing started at {str(datetime.datetime.now()).split('.')[0]}")
     _start_date, _stop_date = get_processing_dates(args)
-    start_date = isodate2date(_start_date)
-    stop_date = isodate2date(_stop_date)
-    global_specs = read_config(args.site, "global_specs")
     params = read_config(args.site, "params")
-    file_name = _get_filename(args.source, start_date, stop_date, args.site)
-    data_dir = "./mwrpy_sim/rad_trans/openMWR/"
-    os.makedirs(data_dir, exist_ok=True)
-    if global_specs["calc_ir"] and not os.path.isdir(f"{data_dir}sites/{args.site}"):
-        create_site(args.site, data_dir, **{"instrument_generation": params["gen"]})
+    file_name = ""
     if args.command == "get_era5":
-        era5_request(args.site, params, start_date, stop_date)
+        era5_request(params, _start_date, _stop_date)
     elif args.command in ("process", "no-plot"):
-        data_nc = process_input(args.source, args.site, start_date, stop_date, params)
-        if (len(data_nc) > 0) & ("time" in data_nc):
-            output_dir = os.path.dirname(file_name)
-            if not os.path.isdir(output_dir):
-                os.makedirs(output_dir)
-            sim_in = sim_mwr.Sim(data_nc)
-            sim_in.data = get_data_attributes(sim_in.data, args.source)
-            logging.info(f"Saving output file {file_name}")
-            sim_mwr.save_sim(sim_in, file_name, global_specs, args.source, params)
+        file_name = process_input(args.source, params, _start_date, _stop_date)
     if args.command in ("process", "plot"):
         if not os.path.isfile(file_name):
             logging.error(f"File {file_name} does not exist.")
         else:
-            sim_data = nc.Dataset(file_name)
             plot_pth = (
                 params["plot_pth"]
                 if "plot_pth" in params and params["plot_pth"] is not None
                 else os.path.abspath(os.curdir) + "/tests/plots/"
             )
-            plot_sim_data(
-                sim_data,
-                args.site,
-                args.source,
-                args.date,
-                args.start,
-                args.stop,
-                plot_pth,
-            )
-    shutil.rmtree(data_dir, ignore_errors=True)
+            plot_sim_data(file_name, plot_pth)
     logging.info(f"Processing ended at {str(datetime.datetime.now()).split('.')[0]}")
 
 
 def process_input(
     source: str,
-    site: str,
-    start_date: datetime.date,
-    stop_date: datetime.date,
     params: dict,
-) -> dict:
+    start_d: str,
+    stop_d: str | None = None,
+) -> str:
+    """Process input data for radiative transfer and save the output."""
     data_nc: dict = {}
     config = read_config(None, "global_specs")
+    data_path = _get_data_path(source, params)
+    start_date = isodate2date(start_d)
+    stop_date = isodate2date(stop_d) if stop_d is not None else isodate2date(start_d)
+
     if (source == "ifs") or (source == "era5" and config["era5"][:] == "cloudnet"):
         for date in date_range(start_date, stop_date):
-            data_in = params["data_cn"] + date.strftime("%Y/") + date.strftime("%Y%m%d")
+            data_in = data_path + date.strftime("%Y/") + date.strftime("%Y%m%d")
             key = "ecmwf" if source == "ifs" else "era5"
             file_name = get_file_list(data_in, key)
             if len(file_name) == 1:
@@ -94,7 +71,7 @@ def process_input(
                         ~cn_data["temperature"][:-1, 0].mask
                     ):
                         logging.info(
-                            f"Radiative transfer using {source} data for {site}, {date}"
+                            f"Radiative transfer using {source} data for {params['site']}, {date}"
                         )
                         date_arr = [
                             datetime.datetime.combine(
@@ -118,16 +95,18 @@ def process_input(
                 file_names = np.append(
                     file_names,
                     get_file_list(
-                        params["data_era5"],
-                        site + f"_era5_input_{f_type}_" + start_date.strftime("%Y%m%d"),
+                        data_path,
+                        params["site"]
+                        + f"_era5_input_{f_type}_"
+                        + start_date.strftime("%Y%m%d"),
                     ),
                 )
             else:
                 file_names = np.append(
                     file_names,
                     get_file_list(
-                        params["data_era5"],
-                        site
+                        data_path,
+                        params["site"]
                         + f"_era5_input_{f_type}_"
                         + start_date.strftime("%Y%m%d")
                         + "_"
@@ -144,7 +123,7 @@ def process_input(
                     if date_i[-2:] == "00":
                         logging.info(
                             f"Radiative transfer using {source} data "
-                            f"for {site}, {date_i[:-2]}"
+                            f"for {params['site']}, {date_i[:-2]}"
                         )
                     input_era5 = prep.prepare_era5_mod(
                         era5_data_sfc, era5_data_pro, index, date_i
@@ -159,13 +138,13 @@ def process_input(
     elif source == "era5" and config["era5"][:] == "pressure":
         if (stop_date - start_date).total_seconds() == 0.0:
             file_name = get_file_list(
-                params["data_era5"],
-                site + "_era5_input_pres_" + start_date.strftime("%Y%m%d"),
+                data_path,
+                params["site"] + "_era5_input_pres_" + start_date.strftime("%Y%m%d"),
             )
         else:
             file_name = get_file_list(
-                params["data_era5"],
-                site
+                data_path,
+                params["site"]
                 + "_era5_input_pres_"
                 + start_date.strftime("%Y%m%d")
                 + "_"
@@ -180,7 +159,7 @@ def process_input(
                     if date_i[-2:] == "00":
                         logging.info(
                             f"Radiative transfer using {source} data "
-                            f"for {site}, {date_i[:-2]}"
+                            f"for {params['site']}, {date_i[:-2]}"
                         )
                     input_era5 = prep.prepare_era5_pres(era5_data, index, date_i)
                     try:
@@ -192,9 +171,7 @@ def process_input(
 
     elif source == "gruan":
         for date in date_range(start_date, stop_date):
-            f_names = get_file_list(
-                params["data_rs"] + date.strftime("%Y/"), "RS41-GDP"
-            )
+            f_names = get_file_list(data_path + date.strftime("%Y/"), "RS41-GDP")
             day_files1 = [s for s in f_names if date.strftime("%Y%m%d") in s]
             if len(day_files1) > 0:
                 day_files = []
@@ -210,7 +187,7 @@ def process_input(
                     if file == day_files[0]:
                         logging.info(
                             f"Radiative transfer using {source} data "
-                            f"for {site}, {date.strftime('%Y%m%d')}"
+                            f"for {params['site']}, {date.strftime('%Y%m%d')}"
                         )
                     with nc.Dataset(file) as rs_data:
                         input_rs = prep.prepare_gruan(rs_data)
@@ -230,7 +207,7 @@ def process_input(
     elif source == "vaisala":
         for date in date_range(start_date, stop_date):
             file_name = get_file_list(
-                params["data_vs"],
+                data_path,
                 date.strftime("%Y%m%d"),
                 "nc",
             )
@@ -240,7 +217,7 @@ def process_input(
                         if "Height" in vs_data.variables:
                             logging.info(
                                 f"Radiative transfer using {source} data "
-                                f"for {site}, {date.strftime('%Y%m%d')}"
+                                f"for {params['site']}, {date.strftime('%Y%m%d')}"
                             )
                             input_vs = prep.prepare_vaisala(vs_data)
                         try:
@@ -253,13 +230,13 @@ def process_input(
     elif source == "obs":
         for date in date_range(start_date, stop_date):
             data_cat = (
-                params["data_obs"]
+                data_path
                 + "categorize/"
                 + date.strftime("%Y/")
                 + date.strftime("%Y%m%d")
             )
             data_lwc = (
-                params["data_obs"]
+                data_path
                 + "lwc-scaled-adiabatic/"
                 + date.strftime("%Y/")
                 + date.strftime("%Y%m%d")
@@ -273,7 +250,7 @@ def process_input(
                 ):
                     logging.info(
                         f"Radiative transfer using {source} data "
-                        f"for {site}, {date.strftime('%Y%m%d')}"
+                        f"for {params['site']}, {date.strftime('%Y%m%d')}"
                     )
                     input_obs = prep.prepare_obs(
                         obs_cat, obs_lwc, date.strftime("%Y%m%d%H%M")
@@ -301,7 +278,7 @@ def process_input(
     data_nc["wavelength"] = np.array(params["wavelength"])
     data_nc["elevation_angle"] = np.array(params["elevation_angle"])
 
-    return data_nc
+    return save_data(source, start_date, stop_date, data_nc, params)
 
 
 def call_rad_trans(data_in: dict, params: dict) -> dict:
@@ -311,6 +288,38 @@ def call_rad_trans(data_in: dict, params: dict) -> dict:
         params,
     )
     return data_nc
+
+
+def _get_data_path(source: str, params: dict) -> str:
+    if "data_in" in params:
+        return params["data_in"]
+    elif f"data_{source}" in params:
+        return params[f"data_{source}"]
+    else:
+        raise ValueError(f"Error: no data path for source {source} provided.")
+
+
+def save_data(
+    source: str,
+    start_date: datetime.date,
+    stop_date: datetime.date,
+    data_nc: dict,
+    params: dict,
+) -> str:
+    """Saves the Sim MWR file."""
+    if "time" not in data_nc:
+        return ""
+    file_name = _get_filename(source, start_date, stop_date, params["site"])
+    output_dir = os.path.dirname(file_name)
+    if not os.path.isdir(output_dir):
+        os.makedirs(output_dir)
+    sim_in = sim_mwr.Sim(data_nc)
+    sim_in.data = get_data_attributes(sim_in.data, source)
+    global_specs = read_config(params["site"], "global_specs")
+    logging.info(f"Saving output file {file_name}")
+    sim_mwr.save_sim(sim_in, file_name, global_specs, source, params)
+
+    return file_name
 
 
 class SimIn:

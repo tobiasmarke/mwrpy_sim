@@ -54,8 +54,7 @@ def get_processing_dates(args) -> tuple[str, str]:
     else:
         start_date = args.start
         stop_date = args.stop
-    start_date = str(date_string_to_date(start_date))
-    stop_date = str(date_string_to_date(stop_date))
+
     return start_date, stop_date
 
 
@@ -171,8 +170,10 @@ def isscalar(array: Any) -> bool:
 
 def read_config(site: str | None, key: Literal["global_specs", "params"]) -> dict:
     data = _read_config_yaml()[key]
-    if site is not None and site != "standard_atmosphere":
-        data.update(_read_site_config_yaml(site)[key])
+    if site is not None:
+        data["site"] = site
+        if site != "standard_atmosphere":
+            data.update(_read_site_config_yaml(site)[key])
     return data
 
 
@@ -255,16 +256,24 @@ def interpolate_2d_nearest(
         Points outside the original range will be interpolated but masked.
 
     """
-    data = np.ma.filled(z, np.nan)
+    data = np.ma.filled(z, 0.0)
     fun = RegularGridInterpolator(
         (x, y),
         data,
         method="linear",
         bounds_error=False,
     )
+    mask_fun = RegularGridInterpolator(
+        (x, y),
+        np.ma.getmaskarray(z).astype(float),
+        method="linear",
+        bounds_error=False,
+        fill_value=1.0,
+    )
     xx, yy = np.meshgrid(x_new, y_new)
     zz = fun((xx, yy)).T
-    return np.ma.masked_where(np.isnan(zz), zz)
+    mask = mask_fun((xx, yy)).T
+    return np.ma.masked_where(np.isnan(zz) | (mask > 0.0), zz)
 
 
 def interpolate_2d(
