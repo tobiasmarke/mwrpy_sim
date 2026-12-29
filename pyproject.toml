@@ -60,13 +60,14 @@ module = [
 ignore_missing_imports = true
 
 [tool.release-version]
-filename = "pyproject.toml"
-pattern = "version = \"(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)\""
-changelog = "CHANGELOG.md" # optional
+filename = "mwrpy_sim/version.py"
+pattern = ["MAJOR = (?P<major>\\d+)", "MINOR = (?P<minor>\\d+)", "PATCH = (?P<patch>\\d+)"]
+changelog = "CHANGELOG.md"
 
 [tool.ruff.lint]
 select = ["D", "I"]
 ignore = [
+  "CPY001", # no copyright comments
   "D100", # allow missing documentation
   "D101", # allow missing documentation
   "D102", # allow missing documentation
