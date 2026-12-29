@@ -1,3 +1,11 @@
+
+
+## 1.0.6 – 2026-12-29
+
+- Update pre-commit hooks
+ - Remove plot test
+ - Update release tool
+
 ## 1.0.5 – 2026-12-29
 
 - Update dependencies
