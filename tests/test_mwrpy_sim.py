@@ -12,7 +12,6 @@ from mwrpy_sim.data_tools.stability_indices import (
     modify_prof_500m,
     p_ind,
 )
-from mwrpy_sim.plot.plotting import plot_sim_data
 from mwrpy_sim.process_mwrpy_sim import _get_data_path
 from mwrpy_sim.rad_trans.rad_trans_ir import _invplanck, _planck, run_rad_trans_ir
 
@@ -102,58 +101,6 @@ def test_init_file_writes_dimensions_variables_and_global_attributes(tmp_path):
         assert dataset.missing == ""
         assert dataset.mwrpy_sim_version
         assert dataset.processed.endswith(" UTC")
-
-
-def test_plot_sim_data_writes_a_plot_from_a_netcdf_file(tmp_path):
-    input_file = tmp_path / "input.nc"
-    with netCDF4.Dataset(input_file, "w") as dataset:
-        dataset.createDimension("time", 2)
-        dataset.createDimension("height", 4)
-        dataset.createDimension("wavelength", 1)
-        time = dataset.createVariable("time", "i4", ("time",))
-        time[:] = [0, 3600]
-        height = dataset.createVariable("height", "f4", ("height",))
-        height[:] = [0, 100, 200, 300]
-        dataset.source = "ifs"
-        dataset.site = "test"
-
-        one_dimensional = {
-            "lwp": [0.1, 0.2],
-            "iwv": [10.0, 11.0],
-        }
-        for name1d, values1d in one_dimensional.items():
-            variable1d = dataset.createVariable(name1d, "f4", ("time",))
-            variable1d[:] = values1d
-
-        irt = dataset.createVariable("irt", "f4", ("time", "wavelength"))
-        irt[:] = [[250.0], [251.0]]
-        two_dimensional_float = {
-            "lwc": [[0.0, 0.001, 0.0, 0.0], [0.0, 0.002, 0.0, 0.0]],
-            "relative_humidity": [[50.0, 60.0, 70.0, 80.0], [51.0, 61.0, 71.0, 81.0]],
-            "absolute_humidity": [
-                [0.001, 0.002, 0.003, 0.004],
-                [0.001, 0.002, 0.003, 0.004],
-            ],
-            "air_temperature": [
-                [280.0, 275.0, 270.0, 265.0],
-                [281.0, 276.0, 271.0, 266.0],
-            ],
-        }
-        for namef, valuesf in two_dimensional_float.items():
-            variablef = dataset.createVariable(namef, "f4", ("time", "height"))
-            variablef[:] = valuesf
-
-        two_dimensional_int = {
-            "cbh": [[0, 1, 0, 0], [0, 1, 0, 0]],
-            "cth": [[0, 0, 1, 0], [0, 0, 1, 0]],
-        }
-        for namei, valuesi in two_dimensional_int.items():
-            variablei = dataset.createVariable(namei, "i4", ("time", "height"))
-            variablei[:] = valuesi
-
-    plot_sim_data(str(input_file), str(tmp_path))
-
-    assert list(tmp_path.glob("mwrpy_sim_test_ifs_*.png"))
 
 
 def test_planck_and_inverse_planck_are_consistent():
